@@ -1,0 +1,305 @@
+{
+  "active": false,
+  "activeVersion": null,
+  "activeVersionId": null,
+  "connections": {
+    "AU private access-token request": {
+      "main": [
+        [
+          {
+            "node": "Read AU access token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read AU access token": {
+      "main": [
+        [
+          {
+            "node": "Validate AU access token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate AU access token": {
+      "main": [
+        [
+          {
+            "node": "Return AU privately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ private access-token request": {
+      "main": [
+        [
+          {
+            "node": "Read NZ access token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read NZ access token": {
+      "main": [
+        [
+          {
+            "node": "Validate NZ access token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate NZ access token": {
+      "main": [
+        [
+          {
+            "node": "Return NZ privately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "createdAt": "2026-12-07T03:02:26.882Z",
+  "id": "qjjVF0F0fljdMnjF",
+  "isArchived": false,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "name": "Disputes — Read-only AU NZ access tokens",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "disputes-zenoti-access-token-v2/au",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b830091f-a571-40b2-b75b-c3aae0a45679",
+      "name": "AU private access-token request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        -208
+      ],
+      "webhookId": "bdec20a3-c3f6-4fe7-8203-0f7d61190099",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwdCKqBp7RIMIfNN",
+          "name": "Disputes Portal token reader"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "O7QvEberheUcDwMp",
+          "mode": "id"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "TokenName",
+              "condition": "={{ 'eq' }}",
+              "keyValue": "access_token"
+            }
+          ]
+        },
+        "limit": 2
+      },
+      "id": "cc0492d2-93b3-4b39-800f-cb82cc0edbec",
+      "name": "Read AU access token",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -208,
+        -208
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read-only endpoint contract. Never log rows, tokens, headers or credentials.\nfunction normaliseAccessToken(rows, country, nowMs = Date.now()) {\n  const names = { AU: 'access_token', NZ: 'nz_access_token' };\n  const fail = () => ({ statusCode: 503, body: { error: 'ZenotiAccessTokenUnavailable', country } });\n  if (!Object.prototype.hasOwnProperty.call(names, country) || !Array.isArray(rows) || rows.length !== 1) return fail();\n  const row = rows[0];\n  if (!row || !Number.isSafeInteger(row.id) || row.id < 1 || row.TokenName !== names[country] || typeof row.TokenSecret !== 'string' || typeof row.Token_Expiry !== 'string') return fail();\n  const token = row.TokenSecret.trim().replace(/^Bearer\\s+/i, '');\n  if (!/^[\\x21-\\x7e]{8,32768}$/.test(token) || /^(bearer|apikey|authorization:)/i.test(token) || /^[\"']|[\"']$/.test(token)) return fail();\n  const match = /^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.\\d{1,9})?(Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$/i.exec(row.Token_Expiry);\n  if (!match) return fail();\n  const localCalendar = Date.parse(match[1] + 'Z');\n  if (!Number.isFinite(localCalendar) || new Date(localCalendar).toISOString().slice(0, 19) !== match[1]) return fail();\n  const expires = Date.parse(row.Token_Expiry);\n  if (!Number.isFinite(expires) || expires <= nowMs + 60000) return fail();\n  return { statusCode: 200, body: { schemaVersion: 2, country, token, expiresAtUtc: new Date(expires).toISOString() } };\n}\n\nreturn [{ json: normaliseAccessToken($input.all().map(item => item.json), 'AU') }];\n"
+      },
+      "id": "ca8adae1-0d2a-40e6-aaaa-e9ed25f1fe55",
+      "name": "Validate AU access token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store, max-age=0"
+              },
+              {
+                "name": "Pragma",
+                "value": "no-cache"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              }
+            ]
+          }
+        }
+      },
+      "id": "e07f48ef-1d88-4a71-83a3-3bf3ed10d294",
+      "name": "Return AU privately",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        320,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "path": "disputes-zenoti-access-token-v2/nz",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a4cad3b1-0f98-4957-b81d-b44726669304",
+      "name": "NZ private access-token request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        96
+      ],
+      "webhookId": "80d9cb02-939a-4417-b5c0-98e1f82990d2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwdCKqBp7RIMIfNN",
+          "name": "Disputes Portal token reader"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "O7QvEberheUcDwMp",
+          "mode": "id"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "TokenName",
+              "condition": "={{ 'eq' }}",
+              "keyValue": "nz_access_token"
+            }
+          ]
+        },
+        "limit": 2
+      },
+      "id": "bb65608f-0f11-4222-bb1e-0fb43a4ab932",
+      "name": "Read NZ access token",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -208,
+        96
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read-only endpoint contract. Never log rows, tokens, headers or credentials.\nfunction normaliseAccessToken(rows, country, nowMs = Date.now()) {\n  const names = { AU: 'access_token', NZ: 'nz_access_token' };\n  const fail = () => ({ statusCode: 503, body: { error: 'ZenotiAccessTokenUnavailable', country } });\n  if (!Object.prototype.hasOwnProperty.call(names, country) || !Array.isArray(rows) || rows.length !== 1) return fail();\n  const row = rows[0];\n  if (!row || !Number.isSafeInteger(row.id) || row.id < 1 || row.TokenName !== names[country] || typeof row.TokenSecret !== 'string' || typeof row.Token_Expiry !== 'string') return fail();\n  const token = row.TokenSecret.trim().replace(/^Bearer\\s+/i, '');\n  if (!/^[\\x21-\\x7e]{8,32768}$/.test(token) || /^(bearer|apikey|authorization:)/i.test(token) || /^[\"']|[\"']$/.test(token)) return fail();\n  const match = /^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.\\d{1,9})?(Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$/i.exec(row.Token_Expiry);\n  if (!match) return fail();\n  const localCalendar = Date.parse(match[1] + 'Z');\n  if (!Number.isFinite(localCalendar) || new Date(localCalendar).toISOString().slice(0, 19) !== match[1]) return fail();\n  const expires = Date.parse(row.Token_Expiry);\n  if (!Number.isFinite(expires) || expires <= nowMs + 60000) return fail();\n  return { statusCode: 200, body: { schemaVersion: 2, country, token, expiresAtUtc: new Date(expires).toISOString() } };\n}\n\nreturn [{ json: normaliseAccessToken($input.all().map(item => item.json), 'NZ') }];\n"
+      },
+      "id": "33787eb4-4589-4fed-9d54-13e19da655f7",
+      "name": "Validate NZ access token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store, max-age=0"
+              },
+              {
+                "name": "Pragma",
+                "value": "no-cache"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5b377d7c-5921-4c08-bbe6-c0837b30fe2f",
+      "name": "Return NZ privately",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        320,
+        96
+      ]
+    }
+  ],
+  "origin": "n8n",
+  "pinData": {},
+  "repo": {
+    "owner": "AMNicholasRyall",
+    "name": "n8n-workflow-Backup"
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "shared": [
+    {
+      "updatedAt": "2026-12-07T03:02:26.884Z",
+      "createdAt": "2026-12-07T03:02:26.884Z",
+      "role": "workflow:owner",
+      "workflowId": "qjjVF0F0fljdMnjF",
+      "projectId": "gMwV5v9nxJB6matq"
+    }
+  ],
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-12-07T03:09:55.504Z",
+  "versionId": "666b5989-c618-4e7e-abbc-7eceabd1fa1e"
+}
