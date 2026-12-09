@@ -1,9 +1,9 @@
 {
   "active": true,
   "activeVersion": {
-    "updatedAt": "2025-12-30T01:08:12.000Z",
-    "createdAt": "2025-12-30T01:08:10.553Z",
-    "versionId": "5a9e330c-f148-423f-aa31-934cfd19c6ea",
+    "updatedAt": "2026-12-07T04:57:58.000Z",
+    "createdAt": "2026-12-07T04:57:41.771Z",
+    "versionId": "77b508b1-8985-4641-82cf-28455bcf1790",
     "workflowId": "5oYSmjIF1Hs2ZnVg",
     "nodes": [
       {
@@ -258,13 +258,7 @@
     "connections": {
       "When clicking ‘Execute workflow’": {
         "main": [
-          [
-            {
-              "node": "Get Reresh Token",
-              "type": "main",
-              "index": 0
-            }
-          ]
+          []
         ]
       },
       "HTTP Request": {
@@ -302,23 +296,22 @@
       },
       "When Executed by Another Workflow": {
         "main": [
-          [
-            {
-              "node": "Get Reresh Token",
-              "type": "main",
-              "index": 0
-            }
-          ]
+          []
         ]
       }
     },
     "authors": "Nicholas Ryall",
-    "name": "Version 5a9e330c",
+    "name": "NZ cutover - isolate legacy renewal",
     "description": "",
-    "autosaved": false
+    "autosaved": true
   },
-  "activeVersionId": "5a9e330c-f148-423f-aa31-934cfd19c6ea",
+  "activeVersionId": "77b508b1-8985-4641-82cf-28455bcf1790",
   "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        []
+      ]
+    },
     "HTTP Request": {
       "main": [
         [
@@ -354,13 +347,7 @@
     },
     "When Executed by Another Workflow": {
       "main": [
-        [
-          {
-            "node": "Get Reresh Token",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     }
   },
@@ -370,6 +357,17 @@
   "meta": null,
   "name": "ZenotiNZ- Acces token renewal",
   "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        176,
+        48
+      ],
+      "id": "673efe68-c69d-4306-9f53-3168767adb3a",
+      "name": "When clicking ‘Execute workflow’"
+    },
     {
       "parameters": {
         "method": "POST",
@@ -414,7 +412,7 @@
       "typeVersion": 4.3,
       "position": [
         624,
-        -144
+        -48
       ],
       "id": "14cd1eb7-e036-4e6b-9075-a9b6f92f72b8",
       "name": "HTTP Request"
@@ -443,7 +441,7 @@
       "typeVersion": 1,
       "position": [
         400,
-        -144
+        -48
       ],
       "id": "e13cb3b5-6387-43ab-99a6-03d0fd21a68c",
       "name": "Get Reresh Token"
@@ -517,7 +515,7 @@
       "typeVersion": 1,
       "position": [
         848,
-        -144
+        -48
       ],
       "id": "1e0fa8b9-aa7c-4305-bfd8-107eaefa56a2",
       "name": "Update Access Token"
@@ -589,7 +587,7 @@
       "typeVersion": 1,
       "position": [
         1072,
-        -144
+        -48
       ],
       "id": "b669ab1f-f35a-4c58-b0ea-ead9e06f5b7d",
       "name": "Update Refresh Token"
@@ -651,6 +649,6 @@
     }
   ],
   "triggerCount": 0,
-  "updatedAt": "2026-09-17T23:49:52.293Z",
-  "versionId": "002d7575-2bc7-437a-bc7e-ffc563054829"
+  "updatedAt": "2026-12-07T04:57:41.770Z",
+  "versionId": "77b508b1-8985-4641-82cf-28455bcf1790"
 }
