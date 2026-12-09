@@ -1,9 +1,9 @@
 {
   "active": true,
   "activeVersion": {
-    "updatedAt": "2026-09-17T23:51:54.000Z",
-    "createdAt": "2026-09-17T23:51:53.732Z",
-    "versionId": "9339151b-1eb9-4e3c-ad83-9caacd80b97f",
+    "updatedAt": "2026-12-07T04:58:58.000Z",
+    "createdAt": "2026-12-07T04:58:46.785Z",
+    "versionId": "8cfb6424-cf48-4236-96f8-3e0297da2215",
     "workflowId": "Sg5OZrNd371UYH8D",
     "nodes": [
       {
@@ -669,22 +669,17 @@
               "node": "AU Auth",
               "type": "main",
               "index": 0
-            },
-            {
-              "node": "NZ Auth",
-              "type": "main",
-              "index": 0
             }
           ]
         ]
       }
     },
     "authors": "Nicholas Ryall",
-    "name": "Version 9339151b",
+    "name": "NZ cutover - pause Self Heal NZ branch",
     "description": "",
-    "autosaved": false
+    "autosaved": true
   },
-  "activeVersionId": "9339151b-1eb9-4e3c-ad83-9caacd80b97f",
+  "activeVersionId": "8cfb6424-cf48-4236-96f8-3e0297da2215",
   "connections": {
     "AU Auth": {
       "main": [
@@ -769,11 +764,6 @@
         [
           {
             "node": "AU Auth",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "NZ Auth",
             "type": "main",
             "index": 0
           }
@@ -1402,6 +1392,6 @@
     }
   ],
   "triggerCount": 1,
-  "updatedAt": "2026-09-17T23:51:53.731Z",
-  "versionId": "9339151b-1eb9-4e3c-ad83-9caacd80b97f"
+  "updatedAt": "2026-12-07T04:58:46.784Z",
+  "versionId": "8cfb6424-cf48-4236-96f8-3e0297da2215"
 }
