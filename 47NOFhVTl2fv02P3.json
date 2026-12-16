@@ -1,0 +1,1934 @@
+{
+  "active": true,
+  "activeVersion": {
+    "updatedAt": "2026-12-15T07:38:01.288Z",
+    "createdAt": "2026-12-15T07:38:01.288Z",
+    "versionId": "fd2c1c93-9945-4ba5-abf0-16bede4d9f57",
+    "workflowId": "47NOFhVTl2fv02P3",
+    "nodes": [
+      {
+        "name": "Every 5 minutes",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "id": "510f1ed9-8927-444d-bd19-87119a624dc3",
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "0 */5 * * * *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "AU Read access row",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "06a4c08b-43e1-48dd-8ff1-d59673b5fd38",
+        "position": [
+          240,
+          0
+        ],
+        "parameters": {
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "value": "O7QvEberheUcDwMp",
+            "mode": "list"
+          },
+          "matchType": "allConditions",
+          "returnAll": false,
+          "limit": 2,
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "TokenName",
+                "condition": "eq",
+                "keyValue": "access_token"
+              }
+            ]
+          }
+        },
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput"
+      },
+      {
+        "name": "AU Validate row",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "d9318cde-61ed-405d-93e7-4cee73aa9ed4",
+        "position": [
+          480,
+          0
+        ],
+        "parameters": {
+          "jsCode": "\nconst rows = $input.all().map(item => item.json);\nconst row = rows[0] ?? {};\nif (rows.length !== 1) return [{json: {Status: 'ROW_NOT_UNIQUE'}}];\nif (row.error) return [{json: {Status: 'N8N_READ_FAILED'}}];\nif (typeof row.TokenSecret !== 'string' || !row.TokenSecret.trim())\n  return [{json: {Status: 'TOKEN_MISSING'}}];\nreturn [{json: {token: row.TokenSecret.trim()}}];\n"
+        }
+      },
+      {
+        "name": "AU Token present",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "id": "8fae066f-636f-487d-8f97-2945d78a0dad",
+        "position": [
+          720,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "c505fe11-8d37-4a49-95a1-87923c9bc23f",
+                "leftValue": "={{ !!$json.token }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "name": "AU Check Zenoti guest search",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.4,
+        "id": "529145b4-764f-4018-b314-87922997d561",
+        "position": [
+          960,
+          -120
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://api.zenoti.com/v1/guests/search",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "user_code",
+                "value": "TOKEN_HEALTH_PROBE_NO_MATCH"
+              },
+              {
+                "name": "page",
+                "value": "1"
+              },
+              {
+                "name": "size",
+                "value": "1"
+              }
+            ]
+          },
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $json.token }}"
+              },
+              {
+                "name": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 15000,
+            "redirect": {
+              "redirect": {
+                "followRedirects": false
+              }
+            },
+            "response": {
+              "response": {
+                "fullResponse": true,
+                "neverError": true,
+                "responseFormat": "text"
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "name": "AU Keep only health status",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "f1e4daf1-4936-4808-841b-9a54409e59ca",
+        "position": [
+          1200,
+          0
+        ],
+        "parameters": {
+          "jsCode": "\nconst status = $json.statusCode;\nconst allowed = ['ROW_NOT_UNIQUE', 'N8N_READ_FAILED', 'TOKEN_MISSING'];\nlet result = 'ZENOTI_CHECK_FAILED';\nif (allowed.includes($json.Status)) result = $json.Status;\nelse if (status === 200) result = 'ACCEPTED';\nelse if (status === 401) result = 'AUTH_REJECTED_HTTP_401';\nelse if (Number.isInteger(status) && status >= 100 && status <= 599) result = 'ZENOTI_HTTP_' + status;\nconst headers = $json.headers ?? {};\nconst date = Date.parse(headers.date ?? '');\nconst id = headers['x-request-id'] ?? headers['x-correlation-id'] ?? headers['request-id'] ?? '';\nreturn [{json: {Monitor: 'AU', Status: result, CheckedAt: new Date().toISOString(),\n  Endpoint: Number.isInteger(status) || result === 'ZENOTI_CHECK_FAILED' ? 'GET https://api.zenoti.com/v1/guests/search' : '',\n  HttpStatus: Number.isInteger(status) ? String(status) : '',\n  ZenotiDate: Number.isFinite(date) ? new Date(date).toISOString() : '',\n  RequestId: typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{4,120}$/.test(id) ? id : ''}}];\n"
+        }
+      },
+      {
+        "name": "AU Save current health status",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "3e32297d-766b-46cb-b195-3423a0091483",
+        "position": [
+          1440,
+          0
+        ],
+        "parameters": {
+          "operation": "upsert",
+          "dataTableId": {
+            "__rl": true,
+            "value": "3jC0tBId6ztbg7tN",
+            "mode": "list"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "Monitor",
+                "condition": "eq",
+                "keyValue": "AU"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Monitor": "={{ $json.Monitor }}",
+              "Status": "={{ $json.Status }}",
+              "CheckedAt": "={{ $json.CheckedAt }}",
+              "Endpoint": "={{ $json.Endpoint }}",
+              "HttpStatus": "={{ $json.HttpStatus }}",
+              "ZenotiDate": "={{ $json.ZenotiDate }}",
+              "RequestId": "={{ $json.RequestId }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "Monitor",
+                "displayName": "Monitor",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Status",
+                "displayName": "Status",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "CheckedAt",
+                "displayName": "CheckedAt",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Endpoint",
+                "displayName": "Endpoint",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "HttpStatus",
+                "displayName": "HttpStatus",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ZenotiDate",
+                "displayName": "ZenotiDate",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "RequestId",
+                "displayName": "RequestId",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        }
+      },
+      {
+        "name": "AU Failed checks only",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "d7b4b7a6-7f01-4232-b6ec-d1904d21e383",
+        "position": [
+          1440,
+          160
+        ],
+        "parameters": {
+          "jsCode": "return $input.all().filter(item => item.json.Status !== 'ACCEPTED');"
+        }
+      },
+      {
+        "name": "AU Append failure",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "cc28238b-f098-4cc4-aaeb-6c8e635cd8ba",
+        "position": [
+          1680,
+          160
+        ],
+        "parameters": {
+          "operation": "insert",
+          "dataTableId": {
+            "__rl": true,
+            "value": "SDWGim2sMtXIiqWX",
+            "mode": "list"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Monitor": "={{ $json.Monitor }}",
+              "Status": "={{ $json.Status }}",
+              "CheckedAt": "={{ $json.CheckedAt }}",
+              "Endpoint": "={{ $json.Endpoint }}",
+              "HttpStatus": "={{ $json.HttpStatus }}",
+              "ZenotiDate": "={{ $json.ZenotiDate }}",
+              "RequestId": "={{ $json.RequestId }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "Monitor",
+                "displayName": "Monitor",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Status",
+                "displayName": "Status",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "CheckedAt",
+                "displayName": "CheckedAt",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Endpoint",
+                "displayName": "Endpoint",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "HttpStatus",
+                "displayName": "HttpStatus",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ZenotiDate",
+                "displayName": "ZenotiDate",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "RequestId",
+                "displayName": "RequestId",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        }
+      },
+      {
+        "name": "NZ Read access row",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "bb84d7aa-104d-47ea-9972-0a674b7e7ece",
+        "position": [
+          240,
+          420
+        ],
+        "parameters": {
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "value": "O7QvEberheUcDwMp",
+            "mode": "list"
+          },
+          "matchType": "allConditions",
+          "returnAll": false,
+          "limit": 2,
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "TokenName",
+                "condition": "eq",
+                "keyValue": "nz_access_token"
+              }
+            ]
+          }
+        },
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput"
+      },
+      {
+        "name": "NZ Validate row",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "d323e85a-56e5-429b-9176-38452ec29f56",
+        "position": [
+          480,
+          420
+        ],
+        "parameters": {
+          "jsCode": "\nconst rows = $input.all().map(item => item.json);\nconst row = rows[0] ?? {};\nif (rows.length !== 1) return [{json: {Status: 'ROW_NOT_UNIQUE'}}];\nif (row.error) return [{json: {Status: 'N8N_READ_FAILED'}}];\nif (typeof row.TokenSecret !== 'string' || !row.TokenSecret.trim())\n  return [{json: {Status: 'TOKEN_MISSING'}}];\nreturn [{json: {token: row.TokenSecret.trim()}}];\n"
+        }
+      },
+      {
+        "name": "NZ Token present",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "id": "e12806f5-67d8-4eec-884a-1867362178a9",
+        "position": [
+          720,
+          420
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "c505fe11-8d37-4a49-95a1-87923c9bc23f",
+                "leftValue": "={{ !!$json.token }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "name": "NZ Check Zenoti guest search",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.4,
+        "id": "d10bd1dd-f77c-40c3-a7d0-0a8203a278e4",
+        "position": [
+          960,
+          300
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://api.zenoti.com/v1/guests/search",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "user_code",
+                "value": "TOKEN_HEALTH_PROBE_NO_MATCH"
+              },
+              {
+                "name": "page",
+                "value": "1"
+              },
+              {
+                "name": "size",
+                "value": "1"
+              }
+            ]
+          },
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "={{ 'Bearer ' + $json.token }}"
+              },
+              {
+                "name": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 15000,
+            "redirect": {
+              "redirect": {
+                "followRedirects": false
+              }
+            },
+            "response": {
+              "response": {
+                "fullResponse": true,
+                "neverError": true,
+                "responseFormat": "text"
+              }
+            }
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "name": "NZ Keep only health status",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "84533c46-4977-4cb8-abfd-07a0cff45590",
+        "position": [
+          1200,
+          420
+        ],
+        "parameters": {
+          "jsCode": "\nconst status = $json.statusCode;\nconst allowed = ['ROW_NOT_UNIQUE', 'N8N_READ_FAILED', 'TOKEN_MISSING'];\nlet result = 'ZENOTI_CHECK_FAILED';\nif (allowed.includes($json.Status)) result = $json.Status;\nelse if (status === 200) result = 'ACCEPTED';\nelse if (status === 401) result = 'AUTH_REJECTED_HTTP_401';\nelse if (Number.isInteger(status) && status >= 100 && status <= 599) result = 'ZENOTI_HTTP_' + status;\nconst headers = $json.headers ?? {};\nconst date = Date.parse(headers.date ?? '');\nconst id = headers['x-request-id'] ?? headers['x-correlation-id'] ?? headers['request-id'] ?? '';\nreturn [{json: {Monitor: 'NZ', Status: result, CheckedAt: new Date().toISOString(),\n  Endpoint: Number.isInteger(status) || result === 'ZENOTI_CHECK_FAILED' ? 'GET https://api.zenoti.com/v1/guests/search' : '',\n  HttpStatus: Number.isInteger(status) ? String(status) : '',\n  ZenotiDate: Number.isFinite(date) ? new Date(date).toISOString() : '',\n  RequestId: typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{4,120}$/.test(id) ? id : ''}}];\n"
+        }
+      },
+      {
+        "name": "NZ Save current health status",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "1a93e744-fbc5-47b7-9062-56e3a0eab75b",
+        "position": [
+          1440,
+          420
+        ],
+        "parameters": {
+          "operation": "upsert",
+          "dataTableId": {
+            "__rl": true,
+            "value": "3jC0tBId6ztbg7tN",
+            "mode": "list"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "Monitor",
+                "condition": "eq",
+                "keyValue": "NZ"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Monitor": "={{ $json.Monitor }}",
+              "Status": "={{ $json.Status }}",
+              "CheckedAt": "={{ $json.CheckedAt }}",
+              "Endpoint": "={{ $json.Endpoint }}",
+              "HttpStatus": "={{ $json.HttpStatus }}",
+              "ZenotiDate": "={{ $json.ZenotiDate }}",
+              "RequestId": "={{ $json.RequestId }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "Monitor",
+                "displayName": "Monitor",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Status",
+                "displayName": "Status",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "CheckedAt",
+                "displayName": "CheckedAt",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Endpoint",
+                "displayName": "Endpoint",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "HttpStatus",
+                "displayName": "HttpStatus",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ZenotiDate",
+                "displayName": "ZenotiDate",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "RequestId",
+                "displayName": "RequestId",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        }
+      },
+      {
+        "name": "NZ Failed checks only",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "id": "5db054c8-b122-403d-bf94-a372dea97453",
+        "position": [
+          1440,
+          580
+        ],
+        "parameters": {
+          "jsCode": "return $input.all().filter(item => item.json.Status !== 'ACCEPTED');"
+        }
+      },
+      {
+        "name": "NZ Append failure",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "id": "4cf6f614-20cf-4115-985c-f7c1e25fb38d",
+        "position": [
+          1680,
+          580
+        ],
+        "parameters": {
+          "operation": "insert",
+          "dataTableId": {
+            "__rl": true,
+            "value": "SDWGim2sMtXIiqWX",
+            "mode": "list"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Monitor": "={{ $json.Monitor }}",
+              "Status": "={{ $json.Status }}",
+              "CheckedAt": "={{ $json.CheckedAt }}",
+              "Endpoint": "={{ $json.Endpoint }}",
+              "HttpStatus": "={{ $json.HttpStatus }}",
+              "ZenotiDate": "={{ $json.ZenotiDate }}",
+              "RequestId": "={{ $json.RequestId }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "Monitor",
+                "displayName": "Monitor",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Status",
+                "displayName": "Status",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "CheckedAt",
+                "displayName": "CheckedAt",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "Endpoint",
+                "displayName": "Endpoint",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "HttpStatus",
+                "displayName": "HttpStatus",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ZenotiDate",
+                "displayName": "ZenotiDate",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "RequestId",
+                "displayName": "RequestId",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        }
+      }
+    ],
+    "connections": {
+      "Every 5 minutes": {
+        "main": [
+          [
+            {
+              "node": "AU Read access row",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "NZ Read access row",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Read access row": {
+        "main": [
+          [
+            {
+              "node": "AU Validate row",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Validate row": {
+        "main": [
+          [
+            {
+              "node": "AU Token present",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Check Zenoti guest search": {
+        "main": [
+          [
+            {
+              "node": "AU Keep only health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Failed checks only": {
+        "main": [
+          [
+            {
+              "node": "AU Append failure",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Token present": {
+        "main": [
+          [
+            {
+              "node": "AU Check Zenoti guest search",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "AU Keep only health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AU Keep only health status": {
+        "main": [
+          [
+            {
+              "node": "AU Failed checks only",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "AU Save current health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Read access row": {
+        "main": [
+          [
+            {
+              "node": "NZ Validate row",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Validate row": {
+        "main": [
+          [
+            {
+              "node": "NZ Token present",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Check Zenoti guest search": {
+        "main": [
+          [
+            {
+              "node": "NZ Keep only health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Failed checks only": {
+        "main": [
+          [
+            {
+              "node": "NZ Append failure",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Token present": {
+        "main": [
+          [
+            {
+              "node": "NZ Check Zenoti guest search",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "NZ Keep only health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "NZ Keep only health status": {
+        "main": [
+          [
+            {
+              "node": "NZ Failed checks only",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "NZ Save current health status",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "authors": "Nicholas Ryall",
+    "name": null,
+    "description": null,
+    "autosaved": false
+  },
+  "activeVersionId": "fd2c1c93-9945-4ba5-abf0-16bede4d9f57",
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "AU Read access row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NZ Read access row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Read access row": {
+      "main": [
+        [
+          {
+            "node": "AU Validate row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Validate row": {
+      "main": [
+        [
+          {
+            "node": "AU Token present",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Check Zenoti guest search": {
+      "main": [
+        [
+          {
+            "node": "AU Keep only health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Failed checks only": {
+      "main": [
+        [
+          {
+            "node": "AU Append failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Token present": {
+      "main": [
+        [
+          {
+            "node": "AU Check Zenoti guest search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AU Keep only health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AU Keep only health status": {
+      "main": [
+        [
+          {
+            "node": "AU Failed checks only",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AU Save current health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Read access row": {
+      "main": [
+        [
+          {
+            "node": "NZ Validate row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Validate row": {
+      "main": [
+        [
+          {
+            "node": "NZ Token present",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Check Zenoti guest search": {
+      "main": [
+        [
+          {
+            "node": "NZ Keep only health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Failed checks only": {
+      "main": [
+        [
+          {
+            "node": "NZ Append failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Token present": {
+      "main": [
+        [
+          {
+            "node": "NZ Check Zenoti guest search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NZ Keep only health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NZ Keep only health status": {
+      "main": [
+        [
+          {
+            "node": "NZ Failed checks only",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NZ Save current health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "createdAt": "2026-12-15T07:38:01.279Z",
+  "id": "47NOFhVTl2fv02P3",
+  "isArchived": false,
+  "meta": null,
+  "name": "Zenoti AU and NZ Token Monitor",
+  "nodes": [
+    {
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "id": "510f1ed9-8927-444d-bd19-87119a624dc3",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */5 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "AU Read access row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "06a4c08b-43e1-48dd-8ff1-d59673b5fd38",
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "O7QvEberheUcDwMp",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "returnAll": false,
+        "limit": 2,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "TokenName",
+              "condition": "eq",
+              "keyValue": "access_token"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "AU Validate row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "d9318cde-61ed-405d-93e7-4cee73aa9ed4",
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(item => item.json);\nconst row = rows[0] ?? {};\nif (rows.length !== 1) return [{json: {Status: 'ROW_NOT_UNIQUE'}}];\nif (row.error) return [{json: {Status: 'N8N_READ_FAILED'}}];\nif (typeof row.TokenSecret !== 'string' || !row.TokenSecret.trim())\n  return [{json: {Status: 'TOKEN_MISSING'}}];\nreturn [{json: {token: row.TokenSecret.trim()}}];\n"
+      }
+    },
+    {
+      "name": "AU Token present",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "8fae066f-636f-487d-8f97-2945d78a0dad",
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c505fe11-8d37-4a49-95a1-87923c9bc23f",
+              "leftValue": "={{ !!$json.token }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "AU Check Zenoti guest search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "id": "529145b4-764f-4018-b314-87922997d561",
+      "position": [
+        960,
+        -120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.zenoti.com/v1/guests/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "user_code",
+              "value": "TOKEN_HEALTH_PROBE_NO_MATCH"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "size",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "AU Keep only health status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "f1e4daf1-4936-4808-841b-9a54409e59ca",
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst status = $json.statusCode;\nconst allowed = ['ROW_NOT_UNIQUE', 'N8N_READ_FAILED', 'TOKEN_MISSING'];\nlet result = 'ZENOTI_CHECK_FAILED';\nif (allowed.includes($json.Status)) result = $json.Status;\nelse if (status === 200) result = 'ACCEPTED';\nelse if (status === 401) result = 'AUTH_REJECTED_HTTP_401';\nelse if (Number.isInteger(status) && status >= 100 && status <= 599) result = 'ZENOTI_HTTP_' + status;\nconst headers = $json.headers ?? {};\nconst date = Date.parse(headers.date ?? '');\nconst id = headers['x-request-id'] ?? headers['x-correlation-id'] ?? headers['request-id'] ?? '';\nreturn [{json: {Monitor: 'AU', Status: result, CheckedAt: new Date().toISOString(),\n  Endpoint: Number.isInteger(status) || result === 'ZENOTI_CHECK_FAILED' ? 'GET https://api.zenoti.com/v1/guests/search' : '',\n  HttpStatus: Number.isInteger(status) ? String(status) : '',\n  ZenotiDate: Number.isFinite(date) ? new Date(date).toISOString() : '',\n  RequestId: typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{4,120}$/.test(id) ? id : ''}}];\n"
+      }
+    },
+    {
+      "name": "AU Save current health status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "3e32297d-766b-46cb-b195-3423a0091483",
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "3jC0tBId6ztbg7tN",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Monitor",
+              "condition": "eq",
+              "keyValue": "AU"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Monitor": "={{ $json.Monitor }}",
+            "Status": "={{ $json.Status }}",
+            "CheckedAt": "={{ $json.CheckedAt }}",
+            "Endpoint": "={{ $json.Endpoint }}",
+            "HttpStatus": "={{ $json.HttpStatus }}",
+            "ZenotiDate": "={{ $json.ZenotiDate }}",
+            "RequestId": "={{ $json.RequestId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Monitor",
+              "displayName": "Monitor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CheckedAt",
+              "displayName": "CheckedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Endpoint",
+              "displayName": "Endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "HttpStatus",
+              "displayName": "HttpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ZenotiDate",
+              "displayName": "ZenotiDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RequestId",
+              "displayName": "RequestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "AU Failed checks only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "d7b4b7a6-7f01-4232-b6ec-d1904d21e383",
+      "position": [
+        1440,
+        160
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(item => item.json.Status !== 'ACCEPTED');"
+      }
+    },
+    {
+      "name": "AU Append failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "cc28238b-f098-4cc4-aaeb-6c8e635cd8ba",
+      "position": [
+        1680,
+        160
+      ],
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "SDWGim2sMtXIiqWX",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Monitor": "={{ $json.Monitor }}",
+            "Status": "={{ $json.Status }}",
+            "CheckedAt": "={{ $json.CheckedAt }}",
+            "Endpoint": "={{ $json.Endpoint }}",
+            "HttpStatus": "={{ $json.HttpStatus }}",
+            "ZenotiDate": "={{ $json.ZenotiDate }}",
+            "RequestId": "={{ $json.RequestId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Monitor",
+              "displayName": "Monitor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CheckedAt",
+              "displayName": "CheckedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Endpoint",
+              "displayName": "Endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "HttpStatus",
+              "displayName": "HttpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ZenotiDate",
+              "displayName": "ZenotiDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RequestId",
+              "displayName": "RequestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "NZ Read access row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "bb84d7aa-104d-47ea-9972-0a674b7e7ece",
+      "position": [
+        240,
+        420
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "O7QvEberheUcDwMp",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "returnAll": false,
+        "limit": 2,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "TokenName",
+              "condition": "eq",
+              "keyValue": "nz_access_token"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "NZ Validate row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "d323e85a-56e5-429b-9176-38452ec29f56",
+      "position": [
+        480,
+        420
+      ],
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(item => item.json);\nconst row = rows[0] ?? {};\nif (rows.length !== 1) return [{json: {Status: 'ROW_NOT_UNIQUE'}}];\nif (row.error) return [{json: {Status: 'N8N_READ_FAILED'}}];\nif (typeof row.TokenSecret !== 'string' || !row.TokenSecret.trim())\n  return [{json: {Status: 'TOKEN_MISSING'}}];\nreturn [{json: {token: row.TokenSecret.trim()}}];\n"
+      }
+    },
+    {
+      "name": "NZ Token present",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "e12806f5-67d8-4eec-884a-1867362178a9",
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c505fe11-8d37-4a49-95a1-87923c9bc23f",
+              "leftValue": "={{ !!$json.token }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "NZ Check Zenoti guest search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "id": "d10bd1dd-f77c-40c3-a7d0-0a8203a278e4",
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.zenoti.com/v1/guests/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "user_code",
+              "value": "TOKEN_HEALTH_PROBE_NO_MATCH"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "size",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "NZ Keep only health status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "84533c46-4977-4cb8-abfd-07a0cff45590",
+      "position": [
+        1200,
+        420
+      ],
+      "parameters": {
+        "jsCode": "\nconst status = $json.statusCode;\nconst allowed = ['ROW_NOT_UNIQUE', 'N8N_READ_FAILED', 'TOKEN_MISSING'];\nlet result = 'ZENOTI_CHECK_FAILED';\nif (allowed.includes($json.Status)) result = $json.Status;\nelse if (status === 200) result = 'ACCEPTED';\nelse if (status === 401) result = 'AUTH_REJECTED_HTTP_401';\nelse if (Number.isInteger(status) && status >= 100 && status <= 599) result = 'ZENOTI_HTTP_' + status;\nconst headers = $json.headers ?? {};\nconst date = Date.parse(headers.date ?? '');\nconst id = headers['x-request-id'] ?? headers['x-correlation-id'] ?? headers['request-id'] ?? '';\nreturn [{json: {Monitor: 'NZ', Status: result, CheckedAt: new Date().toISOString(),\n  Endpoint: Number.isInteger(status) || result === 'ZENOTI_CHECK_FAILED' ? 'GET https://api.zenoti.com/v1/guests/search' : '',\n  HttpStatus: Number.isInteger(status) ? String(status) : '',\n  ZenotiDate: Number.isFinite(date) ? new Date(date).toISOString() : '',\n  RequestId: typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{4,120}$/.test(id) ? id : ''}}];\n"
+      }
+    },
+    {
+      "name": "NZ Save current health status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "1a93e744-fbc5-47b7-9062-56e3a0eab75b",
+      "position": [
+        1440,
+        420
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "3jC0tBId6ztbg7tN",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Monitor",
+              "condition": "eq",
+              "keyValue": "NZ"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Monitor": "={{ $json.Monitor }}",
+            "Status": "={{ $json.Status }}",
+            "CheckedAt": "={{ $json.CheckedAt }}",
+            "Endpoint": "={{ $json.Endpoint }}",
+            "HttpStatus": "={{ $json.HttpStatus }}",
+            "ZenotiDate": "={{ $json.ZenotiDate }}",
+            "RequestId": "={{ $json.RequestId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Monitor",
+              "displayName": "Monitor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CheckedAt",
+              "displayName": "CheckedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Endpoint",
+              "displayName": "Endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "HttpStatus",
+              "displayName": "HttpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ZenotiDate",
+              "displayName": "ZenotiDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RequestId",
+              "displayName": "RequestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "NZ Failed checks only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "5db054c8-b122-403d-bf94-a372dea97453",
+      "position": [
+        1440,
+        580
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(item => item.json.Status !== 'ACCEPTED');"
+      }
+    },
+    {
+      "name": "NZ Append failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "id": "4cf6f614-20cf-4115-985c-f7c1e25fb38d",
+      "position": [
+        1680,
+        580
+      ],
+      "parameters": {
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "SDWGim2sMtXIiqWX",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Monitor": "={{ $json.Monitor }}",
+            "Status": "={{ $json.Status }}",
+            "CheckedAt": "={{ $json.CheckedAt }}",
+            "Endpoint": "={{ $json.Endpoint }}",
+            "HttpStatus": "={{ $json.HttpStatus }}",
+            "ZenotiDate": "={{ $json.ZenotiDate }}",
+            "RequestId": "={{ $json.RequestId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Monitor",
+              "displayName": "Monitor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CheckedAt",
+              "displayName": "CheckedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Endpoint",
+              "displayName": "Endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "HttpStatus",
+              "displayName": "HttpStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ZenotiDate",
+              "displayName": "ZenotiDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RequestId",
+              "displayName": "RequestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    }
+  ],
+  "origin": "n8n",
+  "pinData": null,
+  "repo": {
+    "owner": "AMNicholasRyall",
+    "name": "n8n-workflow-Backup"
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Australia/Perth",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 60,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "shared": [
+    {
+      "updatedAt": "2026-12-15T07:38:01.283Z",
+      "createdAt": "2026-12-15T07:38:01.283Z",
+      "role": "workflow:owner",
+      "workflowId": "47NOFhVTl2fv02P3",
+      "projectId": "gMwV5v9nxJB6matq"
+    }
+  ],
+  "staticData": {
+    "node:Every 5 minutes": {
+      "recurrenceRules": []
+    }
+  },
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2026-12-15T07:38:01.279Z",
+  "versionId": "fd2c1c93-9945-4ba5-abf0-16bede4d9f57"
+}
