@@ -808,7 +808,12 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "saveDataErrorExecution": "all",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "shared": [
     {
@@ -829,6 +834,6 @@
     }
   ],
   "triggerCount": 0,
-  "updatedAt": "2026-09-03T01:56:50.214Z",
+  "updatedAt": "2026-12-17T07:17:06.908Z",
   "versionId": "d834107c-da4f-4c0c-b21a-3b3548166fcb"
 }
