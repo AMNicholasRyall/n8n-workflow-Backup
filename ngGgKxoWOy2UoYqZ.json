@@ -1887,7 +1887,9 @@
     "callerPolicy": "workflowsFromSameOwner",
     "errorWorkflow": "J83Enw8ArDSqhMCL",
     "timeSavedPerExecution": 0,
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
   },
   "shared": [
     {
@@ -1908,6 +1910,6 @@
     }
   ],
   "triggerCount": 0,
-  "updatedAt": "2026-09-30T00:25:37.393Z",
+  "updatedAt": "2026-12-17T07:14:18.406Z",
   "versionId": "11e5dffd-dd3f-4398-9800-e0660acfee5a"
 }
